@@ -1,0 +1,16 @@
+# Dijital steteskop - ESP32-S3
+# Bu dosya değiştiğinde: eski 'sdkconfig' dosyasını silin ve 'idf.py fullclean' yapın.
+CONFIG_IDF_TARGET="esp32s3"
+
+# 160 -> 240 MHz
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+
+# -Og (debug) yerine -O2: DSP döngüleri ~2-3 kat hızlanır
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+
+# 100 Hz tick ile vTaskDelay(1) = 10 ms uyku demekti; 1000 Hz daha hassas
+CONFIG_FREERTOS_HZ=1000
+
+CONFIG_ESPTOOLPY_FLASHSIZE_2MB=y
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_UART_BAUDRATE=115200

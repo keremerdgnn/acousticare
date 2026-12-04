@@ -1,0 +1,13 @@
+build/
+managed_components/
+sdkconfig
+sdkconfig.old
+dependencies.lock
+__pycache__/
+*.f32
+tests/test_kabul
+tests/test_kabul.exe
+tools/dsp_host_test
+tools/dsp_host_test.exe
+*_ANALIZ_*
+tests/son_test_sonucu.txt

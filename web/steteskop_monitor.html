@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Steteskop Monitörü</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE  sakin klinik araç; göz yormayan, gece nöbetinde açık kalabilecek bir monitör
+   IDEA   hasta başı fonokardiyogram monitörü: koyu cam, yumuşak iz renkleri, büyük BPM
+   PICTURE üç kanallı tarayan PCG izi (vücut, ortam, işlenmiş) ekranın yarısından fazlası
+   COLOUR koyu arduvaz zemin, desatüre camgöbeği/kehribar/adaçayı izleri; açık temada kağıt grisi
+   TYPE   Inter, rakamlar tabular
+   LAYOUT laptop: iz solda geniş, sağda BPM + durum; altta kontroller ve kayıt. telefon: iz, BPM, kontroller */
+:root{color-scheme:light dark;
+--bg:light-dark(#e9eeec,#14191c);--panel:light-dark(#f6f8f7,#1b2226);--line:light-dark(#d3dbd8,#283136);
+--ink:light-dark(#1e2a2d,#cbd4d6);--mute:light-dark(#5a696d,#879498);
+--c1:light-dark(#2d7a83,#6eaeb4);--c2:light-dark(#94702c,#c3a26c);--c3:light-dark(#3c8652,#8fc49a);
+--acc:light-dark(#2f6f73,#79b2ae);--warn:light-dark(#a9523f,#d08c79);--grid:light-dark(#dde4e1,#20282c)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1320px;margin:0 auto;padding:16px max(16px,3vw) 28px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-bottom:14px}
+h1{font-size:clamp(22px,2.6vw,30px);line-height:1.1;letter-spacing:-.02em;margin:0;font-weight:600;flex:1 1 auto}
+.src{display:flex;flex-wrap:wrap;gap:8px}
+button,.btn{font:inherit;font-size:14px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:8px 14px;cursor:pointer}
+button:hover,.btn:hover{border-color:var(--acc)}
+button:focus-visible,.btn:focus-within,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button[aria-pressed=true]{background:color-mix(in srgb,var(--acc) 22%,var(--panel));border-color:var(--acc)}
+button:disabled{opacity:.45;cursor:default}
+.btn input{display:none}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px}
+.scope{background:var(--panel);border:1px solid var(--line);border-radius:12px;position:relative;min-height:440px}
+.scope canvas{position:absolute;inset:0;width:100%;height:100%}
+.lanes{position:absolute;inset:0;display:grid;grid-template-rows:1fr 1fr 1.3fr;pointer-events:none}
+.lanes span{padding:8px 12px;font-size:13px;color:var(--mute)}
+.side{display:flex;flex-direction:column;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.bpm{display:flex;align-items:baseline;gap:8px}
+.bpm b{font-size:clamp(56px,7vw,80px);font-weight:600;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:var(--c3)}
+.bpm small{color:var(--mute);font-size:14px}
+.conf{height:4px;border-radius:2px;background:var(--grid);margin-top:10px;overflow:hidden}
+.conf i{display:block;height:100%;background:var(--c3);width:0;transition:width .4s}
+dl{display:grid;grid-template-columns:auto auto;gap:6px 12px;margin:0;font-size:14px}
+dt{color:var(--mute)}
+dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+.warn{color:var(--warn)}
+.ctl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:14px}
+.card h2{font-size:14px;font-weight:600;margin:0 0 10px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+label{font-size:13px;color:var(--mute);display:block;margin-bottom:4px}
+input[type=text],input[type=number],select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:100%;min-height:40px}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.val{font-variant-numeric:tabular-nums;white-space:nowrap}
+.f2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:8px}
+#msg{min-height:22px;font-size:13px;margin-top:10px;color:var(--mute)}
+@media(max-width:980px){.main{grid-template-columns:minmax(0,1fr)}.side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.ctl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.scope{min-height:340px}.side,.ctl{grid-template-columns:minmax(0,1fr)}header{flex-direction:column;align-items:stretch}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Steteskop Monitörü</h1>
+  <div class="src">
+    <button id="bSer">USB ile bağlan</button>
+    <label class="btn" style="margin:0;color:var(--ink);font-size:14px">WAV kayıtlarını aç<input id="fIn" type="file" accept=".wav" multiple></label>
+    <button id="bDemo" aria-pressed="true">Örnek sinyal</button>
+  </div>
+</header>
+
+<div class="main">
+  <div class="scope" id="scope"><canvas id="cv"></canvas>
+    <div class="lanes"><span>Vücut mikrofonu</span><span>Ortam mikrofonu</span><span>İşlenmiş çıkış</span></div>
+  </div>
+  <div class="side">
+    <div class="card">
+      <div class="bpm"><b id="vBpm">--</b><small>atım/dk</small></div>
+      <div class="conf"><i id="vConf"></i></div>
+      <p class="note">Çubuk: ritmin düzenlilik güveni</p>
+    </div>
+    <div class="card"><dl>
+      <dt>Kaynak</dt><dd id="vSrc">Örnek sinyal</dd>
+      <dt>Gürültü azalması</dt><dd id="vAnc">–</dd>
+      <dt>Kapı kazancı</dt><dd id="vGate">–</dd>
+      <dt>Algoritma</dt><dd id="vAlg">–</dd>
+      <dt>Kanal benzerliği</dt><dd id="vCorr">–</dd>
+      <dt>CPU (cihaz)</dt><dd id="vCpu">–</dd>
+      <dt>Kayıp paket</dt><dd id="vLoss">–</dd>
+    </dl>
+    <p class="note" id="vNote">Sentetik kalp sesi + motor gürültüsü. Gerçek veri için USB ile bağlanın veya WAV açın.</p></div>
+  </div>
+</div>
+
+<div class="ctl">
+  <div class="card"><h2>Dinleme modu ve gürültü engelleme</h2>
+    <div class="seg" id="sMode"><button data-m="0" aria-pressed="true">Kalp</button><button data-m="1">Akciğer</button><button data-m="2">Geniş</button></div>
+    <div class="seg" style="margin-top:8px"><button id="tAnc" aria-pressed="true">ANC</button><button id="tGate" aria-pressed="true">Kapı</button><button id="tAgc" aria-pressed="true">Oto. seviye</button></div>
+    <div class="seg" style="margin-top:8px" id="sAlg"><button data-a="0" aria-pressed="true">NLMS</button><button data-a="1">RLS</button><button id="bRst">Sıfırla</button></div>
+  </div>
+  <div class="card"><h2>NLMS ayarı</h2>
+    <label for="rMu">Öğrenme hızı μ <span class="val" id="vMu">0.020</span></label>
+    <div class="row"><button id="bMuD" aria-label="μ azalt">−</button><button id="bMuU" aria-label="μ artır">+</button><button id="bL">L = <span id="vL">32</span></button></div>
+    <p class="note">Küçük μ: temiz ama yavaş. Büyük μ: değişken gürültüye hızlı uyum. RLS'de μ yoktur.</p>
+    <label for="rVol" style="margin-top:10px">Kulaklık sesi <span class="val" id="vVol">×1.0</span></label>
+    <div class="row"><button id="bListen" aria-pressed="false">Dinle</button><input id="rVol" type="range" min="0" max="4" step="0.05" value="1" style="flex:1"></div>
+  </div>
+  <div class="card"><h2>Kayıt ve etiket</h2>
+    <div class="f2"><div><label for="iPt">Dinleme noktası</label><select id="iPt"><option>Mitral</option><option>Aort</option><option>Pulmoner</option><option>Triküspit</option><option>Akciğer sol</option><option>Akciğer sağ</option><option>Fantom</option><option>Diğer</option></select></div>
+    <div><label for="iDur">Süre (s)</label><input id="iDur" type="number" min="3" max="120" value="20"></div></div>
+    <label for="iNote">Not</label><input id="iNote" type="text" placeholder="ör. 80 dB motor gürültüsü, oturur pozisyon">
+    <div class="row" style="margin-top:8px"><button id="bRec">Kaydı başlat</button><span class="val" id="vRec"></span></div>
+    <div class="row" style="margin-top:8px" id="dirRow" hidden><button id="bDir">Kayıt klasörü seç</button><span class="note" style="margin:0" id="vDir">Seçilmezse zip olarak iner</span></div>
+  </div>
+</div>
+<div id="msg" role="status"></div>
+</div>
+
+<script>
+{
+const FS=4000, WIN=FS*5, RAW_GAIN=16;
+const $=id=>document.getElementById(id);
+const msg=(t,w)=>{const m=$('msg');m.textContent=t;m.className=w?'warn':''};
+
+/* ---------------- DSP (main/dsp.c ve analiz.py ile aynı) ---------------- */
+const BWQ=[0.54119610,1.30656296];
+function bq(hp,fc,q,fs){const w0=2*Math.PI*fc/fs,cw=Math.cos(w0),al=Math.sin(w0)/(2*q),a0=1+al;
+  const b=hp?[(1+cw)/2,-(1+cw),(1+cw)/2]:[(1-cw)/2,1-cw,(1-cw)/2];
+  return{b0:b[0]/a0,b1:b[1]/a0,b2:b[2]/a0,a1:-2*cw/a0,a2:(1-al)/a0,z1:0,z2:0}}
+const run=(f,x)=>{const y=f.b0*x+f.z1;f.z1=f.b1*x-f.a1*y+f.z2;f.z2=f.b2*x-f.a2*y;return y};
+const tau=(t,fs=FS)=>1-Math.exp(-1/(t*fs));
+const BANDS=[[20,200],[100,1000],[20,1000]];
+class Dsp{
+  constructor(){this.mode=0;this.algo=0;this.anc=true;this.gate=true;this.agc=true;this.mu=0.02;this.L=32;
+    this.K={ea:tau(.002),er:tau(.03),nd:tau(.1),nu:tau(3),ga:tau(.001),gr:tau(.06),ap:tau(3),ag:tau(.5),p:tau(1),el:tau(.02,100)};
+    this.setMode(0)}
+  setMode(m){this.mode=m;const[lo,hi]=BANDS[m];
+    this.bpB=[bq(1,lo,BWQ[0],FS),bq(1,lo,BWQ[1],FS),bq(0,hi,BWQ[0],FS),bq(0,hi,BWQ[1],FS)];
+    this.bpR=[bq(1,lo,BWQ[0],FS),bq(1,lo,BWQ[1],FS),bq(0,hi,BWQ[0],FS),bq(0,hi,BWQ[1],FS)];
+    this.bpM=[bq(1,lo,BWQ[0],FS),bq(1,lo,BWQ[1],FS),bq(0,hi,BWQ[0],FS),bq(0,hi,BWQ[1],FS)];
+    this.reset();this.env=0;this.nf=1e-4;this.gg=1;this.bact=false;this.peak=.01;this.ag=8;this.pd=0;this.pe=0;
+    this.ea=0;this.ec=0;this.eb=new Float32Array(600);this.ei=0;this.efill=0;this.elp=0;this.bc=0;this.bpm=0;this.conf=0}
+  reset(){this.w=new Float64Array(128);this.xb=new Float64Array(128);this.dl=new Float64Array(9);this.di=0;
+    this.LR=24;this.wr=new Float64Array(this.LR);this.P=this.eye()}
+  eye(){const L=this.LR,P=[];for(let i=0;i<L;i++){P.push(new Float64Array(L));P[i][i]=100}return P}
+  bp(f,x){for(const s of f)x=run(s,x);return x}
+  step(b,r){
+    let d,x;
+    if(this.algo===1){d=b;x=r}else{d=this.bp(this.bpB,b);x=this.bp(this.bpR,r)}
+    this.dl[this.di]=d;const dd=this.dl[(this.di+1)%9];this.di=(this.di+1)%9;     // 8 örnek = 2 ms gecikme
+    const xb=this.xb;xb.copyWithin(1,0);xb[0]=x;
+    let e;
+    if(!this.anc){e=dd}
+    else if(this.algo===1){
+      const L=this.LR,w=this.wr;let y=0;for(let k=0;k<L;k++)y+=w[k]*xb[k];e=dd-y;
+      let en=0;for(let k=0;k<this.L;k++)en+=xb[k]*xb[k];
+      if(!this.bact&&en>=this.L*1e-8){
+        const P=this.P,Px=new Float64Array(L);let xPx=0;
+        for(let i=0;i<L;i++){let a=0;const Pi=P[i];for(let j=0;j<L;j++)a+=Pi[j]*xb[j];Px[i]=a;xPx+=xb[i]*a}
+        const den=.999+xPx;
+        if(!(den>0)||!isFinite(den)){this.wr=new Float64Array(L);this.P=this.eye()}
+        else{for(let i=0;i<L;i++)w[i]+=Px[i]/den*e;let tr=0;
+          for(let i=0;i<L;i++){const ki=Px[i]/den;for(let j=i;j<L;j++){const v=(P[i][j]-ki*Px[j])/.999;P[i][j]=v;P[j][i]=v}tr+=P[i][i]}
+          if(!isFinite(tr)||tr>1e12||P[0][0]<0){this.wr=new Float64Array(L);this.P=this.eye()}}}
+    }else{
+      const L=this.L,w=this.w;let y=0,en=0;for(let k=0;k<L;k++){y+=w[k]*xb[k];en+=xb[k]*xb[k]}e=dd-y;
+      const g=this.mu*(this.bact?.1:1)*e/(en+L*1e-7);for(let k=0;k<L;k++)w[k]=.99999*w[k]+g*xb[k];
+    }
+    if(this.algo===1)e=this.bp(this.bpB,e);
+    if(!isFinite(e)){this.reset();e=0}
+    const pin=this.algo===1?this.bp(this.bpM,b):dd,pe=e;      // ANC dB her iki algoritmada bant içinde
+    this.pd+=(pin*pin-this.pd)*this.K.p;this.pe+=(pe*pe-this.pe)*this.K.p;
+    this.bpmFeed(e);
+    const K=this.K,a=Math.abs(e);
+    this.env+=(a-this.env)*(a>this.env?K.ea:K.er);
+    this.nf+=(this.env-this.nf)*(this.env<this.nf?K.nd:K.nu);if(this.nf<1e-6)this.nf=1e-6;
+    const thr=this.nf*1.9953;this.bact=this.env>thr*1.41;
+    if(this.gate){let t=1;if(this.env<thr)t=Math.max(.1259,this.env/thr);this.gg+=(t-this.gg)*(t>this.gg?K.ga:K.gr)}else this.gg=1;
+    let o=e*this.gg;
+    if(this.agc){const ao=Math.abs(o);this.peak=ao>this.peak?ao:this.peak+(ao-this.peak)*K.ap;
+      const want=Math.min(250,Math.max(1,.5/Math.max(this.peak,1e-6)));const k=want<this.ag?Math.min(1,K.ag*20):K.ag;this.ag+=(want-this.ag)*k;o*=this.ag}
+    else o*=8;
+    const ao=Math.abs(o);if(ao>.8)o=Math.sign(o)*(.8+.2*Math.tanh((ao-.8)/.2));
+    return o}
+  bpmFeed(e){this.ea+=e*e;if(++this.ec<40)return;
+    const en=10*Math.log10(this.ea/40+1e-12);this.ea=0;this.ec=0;this.elp+=(en-this.elp)*this.K.el;
+    this.eb[this.ei]=this.elp;this.ei=(this.ei+1)%600;if(this.efill<600)this.efill++;
+    if(++this.bc>=100){this.bc=0;if(this.efill>=600)this.bpmUpd()}}
+  bpmUpd(){const N=600,t=new Float64Array(N);let m=0;for(let i=0;i<N;i++){t[i]=this.eb[(this.ei+i)%N];m+=t[i]}m/=N;
+    let r0=0;for(let i=0;i<N;i++){t[i]-=m;r0+=t[i]*t[i]}if(r0<=1e-12){this.bpm=0;this.conf=0;return}
+    const r=new Float64Array(160);for(let k=32;k<=151;k++){let a=0;for(let i=0;i+k<N;i++)a+=t[i]*t[i+k];r[k]=a/(r0*(N-k)/N)}
+    let best=-1,bv=-1;for(let k=33;k<=150;k++)if(r[k]>r[k-1]&&r[k]>=r[k+1]&&r[k]>bv){bv=r[k];best=k}
+    if(best<0||bv<.25){this.bpm=0;this.conf=Math.max(bv,0);return}
+    const den=r[best-1]-2*r[best]+r[best+1],dl=Math.abs(den)>1e-9?.5*(r[best-1]-r[best+1])/den:0,nb=6000/(best+dl);
+    this.bpm=this.bpm>0&&Math.abs(nb-this.bpm)<.15*this.bpm?.6*this.bpm+.4*nb:nb;this.conf=Math.min(1,bv)}
+  ancDb(){return this.pd>1e-20&&this.pe>1e-20?10*Math.log10(this.pd/this.pe):0}
+}
+
+/* ---------------- Kaynaklar ---------------- */
+const buf=[new Float32Array(WIN),new Float32Array(WIN),new Float32Array(WIN)];let wpos=0;
+const dsp=new Dsp();
+let source='demo', file=null, fpos=0, lastT=performance.now(), dev=null, port=null, writer=null;
+const stat={loss:0,bad:0,ovf:0,clip:0,last:null};
+
+function push(b,r,c){buf[0][wpos]=b;buf[1][wpos]=r;buf[2][wpos]=c;wpos=(wpos+1)%WIN;
+  if(rec)rec.add(b,r,c);if(listening)aq.push(c)}
+
+// sentetik örnek: 72 atım/dk S1/S2 + motor gürültüsü kapsüle sızıyor
+let seed=7;const rnd=()=>((seed=seed*16807%2147483647)/2147483647)*2-1;
+const demo={n:0,lp:0,mot:[bq(0,180,.7,FS)],leak:new Float64Array(6)};
+function demoSample(){
+  const t=demo.n++/FS,ph=t%(60/72);
+  const s1=ph<.09?Math.sin(2*Math.PI*48*ph)*Math.exp(-ph*38):0;
+  const p2=ph-.32,s2=p2>0&&p2<.07?.7*Math.sin(2*Math.PI*62*p2)*Math.exp(-p2*48):0;
+  const heart=.03*(s1+s2);
+  const noise=.04*(Math.sin(2*Math.PI*35*t)+.5*Math.sin(2*Math.PI*70*t+1)+.35*Math.sin(2*Math.PI*105*t+2))+.03*run(demo.mot[0],rnd());
+  demo.leak.copyWithin(1,0);demo.leak[0]=noise;
+  const body=heart+.5*demo.leak[3]-.15*demo.leak[5]+.0005*rnd(), ref=noise+.0005*rnd();
+  return[body,ref]}
+
+/* ---------------- USB (Web Serial) ---------------- */
+async function connectSerial(){
+  if(!('serial' in navigator)){msg('Bu tarayıcı USB seri bağlantıyı desteklemiyor. Bilgisayarda Chrome veya Edge kullanın.',1);return}
+  try{port=await navigator.serial.requestPort();await port.open({baudRate:1000000,bufferSize:65536})}
+  catch(e){msg(e.name==='SecurityError'?'Bu görünümde USB erişimi kapalı. steteskop_monitor.html dosyasını bilgisayarınızda Chrome ile açın.':'Port açılamadı: '+e.message,1);port=null;return}
+  writer=port.writable.getWriter();setSource('dev');msg('Cihaza bağlandı (1 Mbaud).');
+  const rd=port.readable.getReader();let acc=new Uint8Array(0);
+  try{for(;;){const{value,done}=await rd.read();if(done)break;
+      const n=new Uint8Array(acc.length+value.length);n.set(acc);n.set(value,acc.length);acc=parse(n)}}
+  catch(e){msg('Bağlantı koptu: '+e.message,1)}
+  finally{rd.releaseLock();try{writer.releaseLock();await port.close()}catch(_){}writer=null;port=null;if(source==='dev')setSource('demo')}}
+const PS=113;
+function parse(a){let i=0;
+  while(i+PS<=a.length){
+    if(a[i]!==0xA5||a[i+1]!==0x5A){i++;continue}
+    let s=0;for(let j=2;j<PS-1;j++)s+=a[j+i];
+    if((s&255)!==a[i+PS-1]||a[i+15]!==16){stat.bad++;i++;continue}
+    const dv=new DataView(a.buffer,a.byteOffset+i,PS),seq=a[i+2],fl=a[i+4];
+    if(stat.last!==null)stat.loss+=(seq-stat.last-1)&255;stat.last=seq;
+    if(fl&8){stat.ovf++;stat.ovfT=performance.now()}if(fl&32){stat.clip++;stat.clipT=performance.now()}
+    dev={mode:a[i+3],anc:!!(fl&1),gate:!!(fl&2),agc:!!(fl&4),rls:!!(fl&64),gg:a[i+5]/255,cpu:a[i+6],conf:a[i+7]/255,
+      bpm:dv.getUint16(8,true)/10,ancDb:dv.getInt16(10,true)/10,mu:dv.getUint16(12,true)/1e4,L:a[i+14]};
+    for(let k=0;k<16;k++){const o=16+k*6;push(dv.getInt16(o,true)/32767/RAW_GAIN,dv.getInt16(o+2,true)/32767/RAW_GAIN,dv.getInt16(o+4,true)/32767)}
+    i+=PS}
+  return a.slice(i)}
+function send(ch){if(writer)writer.write(new TextEncoder().encode(ch)).catch(()=>{})}
+
+/* ---------------- WAV ---------------- */
+function readWav(ab){const v=new DataView(ab);if(v.getUint32(0,false)!==0x52494646)throw new Error('WAV değil');
+  let p=12,fs=0,ch=1,bits=16,data=null;
+  while(p+8<=v.byteLength){const id=v.getUint32(p,false),sz=v.getUint32(p+4,true);
+    if(id===0x666d7420){ch=v.getUint16(p+10,true);fs=v.getUint32(p+12,true);bits=v.getUint16(p+22,true)}
+    if(id===0x64617461){data=[p+8,Math.min(sz,v.byteLength-p-8)]}p+=8+sz+(sz&1)}
+  if(!data||bits!==16)throw new Error('yalnız 16 bit PCM WAV okunur');
+  const n=Math.floor(data[1]/2/ch),x=new Float32Array(n);for(let i=0;i<n;i++)x[i]=v.getInt16(data[0]+i*2*ch,true);
+  return{fs,x}}
+function toFs4k(w){   // dsp.c ile aynı ölçek: v2 (4 kHz, x16) ya da eski (16/8 kHz, x20)
+  if(w.fs===FS)return w.x.map(s=>s/32767/RAW_GAIN);
+  const r=w.fs/FS;if(!Number.isInteger(r))throw new Error(w.fs+' Hz desteklenmiyor');
+  const f=[bq(0,1600,BWQ[0],w.fs),bq(0,1600,BWQ[1],w.fs)],o=new Float32Array(Math.floor(w.x.length/r));
+  for(let i=0,j=0;i<w.x.length;i++){const y=run(f[1],run(f[0],w.x[i]/20/32768));if(i%r===r-1&&j<o.length)o[j++]=y}
+  return o}
+$('fIn').addEventListener('change',async ev=>{
+  const fs=[...ev.target.files];if(!fs.length)return;
+  const pick=k=>fs.find(f=>f.name.includes(k));
+  const fb=pick('vucut')||pick('_1_')||fs[0], fr=pick('ortam')||pick('_2_');
+  try{const b=toFs4k(readWav(await fb.arrayBuffer())), r=fr?toFs4k(readWav(await fr.arrayBuffer())):new Float32Array(b.length);
+    const n=Math.min(b.length,r.length);file={b:b.subarray(0,n),r:r.subarray(0,n),name:fb.name.replace(/_1_vucut_sesi\.wav$|\.wav$/,'')};fpos=0;
+    dsp.setMode(dsp.mode);setSource('file');
+    msg(fr?'Kayıt açıldı: '+file.name+' ('+(n/FS).toFixed(1)+' s). Döngüde çalıyor.':'Yalnız vücut kaydı açıldı; ortam kaydı olmadan ANC etkisizdir.',!fr);
+  }catch(e){msg('Dosya okunamadı: '+e.message,1)}
+  ev.target.value=''});
+
+/* ---------------- Ses ---------------- */
+let ac=null,gain=null,nextT=0,listening=false;const aq=[];
+function audioFlush(){if(!listening||aq.length<200)return;
+  const n=aq.length,ab=ac.createBuffer(1,n,FS),d=ab.getChannelData(0);for(let i=0;i<n;i++)d[i]=aq[i];aq.length=0;
+  const s=ac.createBufferSource();s.buffer=ab;s.connect(gain);const t=Math.max(nextT,ac.currentTime+.06);s.start(t);nextT=t+n/FS}
+$('bListen').addEventListener('click',async()=>{
+  try{if(!ac){ac=new AudioContext();gain=ac.createGain();gain.connect(ac.destination)}await ac.resume();
+    listening=!listening;aq.length=0;nextT=0;gain.gain.value=+$('rVol').value;$('bListen').setAttribute('aria-pressed',listening)}
+  catch(e){msg('Ses başlatılamadı: '+e.message,1)}});
+$('rVol').addEventListener('input',e=>{if(gain)gain.gain.value=+e.target.value;$('vVol').textContent='×'+(+e.target.value).toFixed(1)});
+
+/* ---------------- Kayıt (zip: 3 WAV + JSON, analiz.py ile uyumlu) ---------------- */
+let rec=null;
+function wav16(x,scale){const n=x.length,b=new ArrayBuffer(44+n*2),v=new DataView(b);
+  const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,FS,true);v.setUint32(28,FS*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.max(-32768,Math.min(32767,Math.round(x[i]*scale*32767))),true);return new Uint8Array(b)}
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(d){let c=~0;for(let i=0;i<d.length;i++)c=CRC[(c^d[i])&255]^(c>>>8);return(~c)>>>0}
+function zip(files){const parts=[],cen=[];let off=0;const te=new TextEncoder();
+  for(const[name,data]of files){const nm=te.encode(name),crc=crc32(data),h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint32(14,crc,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);h.setUint16(26,nm.length,true);
+    parts.push(new Uint8Array(h.buffer),nm,data);
+    const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint32(16,crc,true);
+    c.setUint32(20,data.length,true);c.setUint32(24,data.length,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);cen.push(new Uint8Array(c.buffer),nm);
+    off+=30+nm.length+data.length}
+  const cs=cen.reduce((s,p)=>s+p.length,0),e=new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...cen,new Uint8Array(e.buffer)],{type:'application/zip'})}
+let dl=null;window.claude?.use?.('downloads').then(d=>{dl=d}).catch(()=>{});
+async function save(name,blob){
+  if(dl){try{await dl.save({filename:name,data:blob});msg('İndirildi: '+name+'. İçindekileri SESLER klasörüne çıkarın. Bir dahaki sefere "Kayıt klasörü seç" ile zip olmadan kaydedebilirsiniz.');}
+    catch(e){msg(e.code==='declined'?'Kaydetme iptal edildi.':'Kaydedilemedi ('+(e.code||e.message)+').',1)}return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);msg('İndirildi: '+name+'. Zip içindekileri SESLER klasörüne çıkarın.')}
+/* Klasöre doğrudan kaydetme (Chrome/Edge, dosyadan açılınca). Klasör IndexedDB'de hatırlanır. */
+let dirH=null;const canDir='showDirectoryPicker' in window;
+const idb=(mode,fn)=>new Promise((res,rej)=>{const q=indexedDB.open('steteskop',1);q.onupgradeneeded=()=>q.result.createObjectStore('h');
+  q.onsuccess=()=>{const tx=q.result.transaction('h',mode),r=fn(tx.objectStore('h'));tx.oncomplete=()=>res(r&&r.result);tx.onerror=()=>rej(tx.error)};q.onerror=()=>rej(q.error)});
+function showDir(){$('vDir').textContent=dirH?'Klasör: '+dirH.name+' (her kayıt buraya yazılır)':'Seçilmezse zip olarak iner';$('bDir').textContent=dirH?'Klasörü değiştir':'Kayıt klasörü seç'}
+if(canDir){$('dirRow').hidden=false;idb('readonly',st=>st.get('dir')).then(h=>{if(h){dirH=h;showDir()}}).catch(()=>{})}
+$('bDir').addEventListener('click',async()=>{
+  try{dirH=await window.showDirectoryPicker({id:'steteskop-sesler',mode:'readwrite'});showDir();idb('readwrite',st=>st.put(dirH,'dir')).catch(()=>{});
+    msg('Kayıtlar artık doğrudan "'+dirH.name+'" klasörüne yazılacak. Projedeki SESLER klasörünü seçerseniz analiz.py onları kendiliğinden bulur.')}
+  catch(e){if(e.name!=='AbortError'){msg('Bu görünümde klasör seçilemiyor; kayıtlar zip olarak iner. Sayfayı dosyadan Chrome ile açın.',1);$('dirRow').hidden=true}}});
+async function dirOk(ask){if(!dirH)return false;try{const o={mode:'readwrite'};
+  if(await dirH.queryPermission(o)==='granted')return true;return ask?(await dirH.requestPermission(o))==='granted':false}catch(_){return false}}
+/* Dinleme kopyası: 3:1 sıkıştırma (eşik -32 dBFS, 2 ms / 80 ms) + tepe normalizasyonu.
+   Vuruş tepeleri sabit kalırken ortalama seviye ~8 dB artar. Ölçüm dosyalarına (_1_, _2_, _3_) dokunmaz. */
+function dinlemeKopyasi(x){const T=-32,R=3,ka=1-Math.exp(-1/(.002*FS)),kr=1-Math.exp(-1/(.08*FS)),y=new Float32Array(x.length);let env=1e-6;
+  for(let i=0;i<x.length;i++){const a=Math.abs(x[i]);env+=(a-env)*(a>env?ka:kr);const gr=Math.max(0,20*Math.log10(env+1e-9)-T)*(1-1/R);y[i]=x[i]*Math.pow(10,-gr/20)}
+  const s=Array.from(y,Math.abs).sort((a,b)=>a-b),p=s[Math.min(s.length-1,Math.floor(s.length*.9995))]||1e-9,g=.89/p;
+  for(let i=0;i<y.length;i++){let v=y[i]*g;const a=Math.abs(v);if(a>.8)v=Math.sign(v)*(.8+.2*Math.tanh((a-.8)/.2));y[i]=v}
+  return y}
+async function saveRecording(tag,files){
+  if(await dirOk(false)){
+    try{for(const[name,data]of files){const fh=await dirH.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(data);await w.close()}
+      msg('Kaydedildi: '+dirH.name+'/'+tag+'_*.wav (+ bilgi.json). Dinlemek için _4_dinleme_sesi.wav dosyasını açın.');return}
+    catch(e){msg('Klasöre yazılamadı ('+e.message+'); zip olarak iniyor.',1)}}
+  save(tag+'_steteskop.zip',zip(files))}
+$('bRec').addEventListener('click',async()=>{
+  if(rec){rec.stop();return}
+  if(dirH&&!(await dirOk(true)))msg('Klasör izni verilmedi; bu kayıt zip olarak inecek.',1);   // izin, düğme tıklamasında istenir
+  const dur=Math.max(3,Math.min(120,+$('iDur').value||20)),N=dur*FS,B=[new Float32Array(N),new Float32Array(N),new Float32Array(N)];let n=0;
+  const startLoss=stat.loss,startOvf=stat.ovf,startClip=stat.clip;
+  rec={add(b,r,c){if(n<N){B[0][n]=b;B[1][n]=r;B[2][n]=c;n++}if(n>=N)this.stop()},
+    prog(){return n/N},
+    stop(){const r0=rec;rec=null;$('bRec').textContent='Kaydı başlat';$('vRec').textContent='';if(n<FS){msg('Kayıt çok kısa, kaydedilmedi.',1);return}
+      const d=new Date(),p=x=>String(x).padStart(2,'0'),tag=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
+      const meta={tarih:tag,fs:FS,raw_tx_gain:RAW_GAIN,sure_s:n/FS,format:'v2',kaynak:source==='dev'?'cihaz':source==='file'?'wav: '+file.name:'sentetik ornek',
+        mod:['KALP','AKCIGER','GENIS'][dev&&source==='dev'?dev.mode:dsp.mode],dinleme_noktasi:$('iPt').value,not:$('iNote').value,
+        kayip_paket:stat.loss-startLoss,olaylar:{I2S_TASMA:stat.ovf-startOvf,KIRPILMA:stat.clip-startClip}};
+      saveRecording(tag,[[tag+'_1_vucut_sesi.wav',wav16(B[0].subarray(0,n),RAW_GAIN)],[tag+'_2_dis_ortam_sesi.wav',wav16(B[1].subarray(0,n),RAW_GAIN)],
+        [tag+'_3_filtrelenmis_saf_ses.wav',wav16(B[2].subarray(0,n),1)],[tag+'_4_dinleme_sesi.wav',wav16(dinlemeKopyasi(B[2].subarray(0,n)),1)],[tag+'_bilgi.json',new TextEncoder().encode(JSON.stringify(meta,null,2))]])}};
+  $('bRec').textContent='Durdur ve kaydet'});
+
+/* ---------------- Kontroller ---------------- */
+function setSource(s){source=s;fpos=0;stat.loss=0;stat.bad=0;stat.ovf=0;stat.clip=0;stat.last=null;
+  $('bDemo').setAttribute('aria-pressed',s==='demo');$('bSer').textContent=s==='dev'?'Bağlı':'USB ile bağlan';
+  $('vSrc').textContent=s==='dev'?'Cihaz (USB)':s==='file'?'WAV kaydı':'Örnek sinyal';
+  $('vNote').textContent=s==='dev'?'Düğmeler komutu cihaza gönderir; durum cihazdan okunur.':s==='file'?'Kayıt, cihazdaki DSP\'nin tarayıcı kopyasıyla işleniyor. Ayarları değiştirip farkı dinleyin.':'Sentetik kalp sesi + motor gürültüsü. Gerçek veri için USB ile bağlanın veya WAV açın.'}
+$('bSer').addEventListener('click',()=>{if(!port)connectSerial()});
+$('bDemo').addEventListener('click',()=>{if(source!=='dev'){setSource('demo');dsp.setMode(dsp.mode)}});
+const act=(dev2,loc)=>()=>{if(source==='dev')send(dev2);else loc()};
+document.querySelectorAll('#sMode button').forEach(b=>b.addEventListener('click',act('123'[b.dataset.m],()=>dsp.setMode(+b.dataset.m))));
+document.querySelectorAll('#sAlg button[data-a]').forEach(b=>b.addEventListener('click',()=>{const a=+b.dataset.a;
+  if(source==='dev'){if(dev&&+dev.rls!==a)send('m')}else{dsp.algo=a;dsp.reset()}}));
+$('tAnc').addEventListener('click',act('a',()=>dsp.anc=!dsp.anc));
+$('tGate').addEventListener('click',act('g',()=>dsp.gate=!dsp.gate));
+$('tAgc').addEventListener('click',act('c',()=>dsp.agc=!dsp.agc));
+$('bRst').addEventListener('click',act('r',()=>dsp.reset()));
+$('bMuU').addEventListener('click',act('+',()=>dsp.mu=Math.min(.5,dsp.mu*1.5)));
+$('bMuD').addEventListener('click',act('-',()=>dsp.mu=Math.max(.001,dsp.mu/1.5)));
+$('bL').addEventListener('click',act('l',()=>{dsp.L=dsp.L>=64?16:dsp.L*2;dsp.reset()}));
+
+/* ---------------- Çizim ---------------- */
+const cv=$('cv'),ctx=cv.getContext('2d');let col={},peaks=[1e-3,1e-3,.2];
+const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
+function readCols(){for(const k of['c1','c2','c3','grid','panel']){probe.style.color='var(--'+k+')';col[k]=getComputedStyle(probe).color}}
+readCols();new MutationObserver(readCols).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',readCols);
+const roScope=new ResizeObserver(()=>{const r=cv.getBoundingClientRect(),dp=devicePixelRatio||1;cv.width=r.width*dp;cv.height=r.height*dp;ctx.setTransform(dp,0,0,dp,0,0)});roScope.observe($('scope'));
+function draw(){
+  const W=cv.clientWidth,H=cv.clientHeight;ctx.clearRect(0,0,W,H);
+  const lanes=[[0,H*.303],[H*.303,H*.606],[H*.606,H]],cs=[col.c1,col.c2,col.c3];
+  for(let c=0;c<3;c++){let m=0;const B=buf[c];for(let i=0;i<WIN;i+=7){const a=Math.abs(B[i]);if(a>m)m=a}
+    peaks[c]=Math.max(m,peaks[c]*.97,c===2?.05:2e-4)}
+  const sh=Math.max(peaks[0],peaks[1]);
+  for(let c=0;c<3;c++){const[y0,y1]=lanes[c],mid=(y0+y1)/2,hh=(y1-y0)/2-14,sc=hh/(c<2?sh:peaks[c]);
+    ctx.strokeStyle=col.grid;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,mid+.5);ctx.lineTo(W,mid+.5);if(c<2){ctx.moveTo(0,y1+.5);ctx.lineTo(W,y1+.5)}ctx.stroke();
+    ctx.strokeStyle=cs[c];ctx.lineWidth=c===2?1.4:1;ctx.beginPath();const B=buf[c],per=WIN/W;
+    for(let x=0;x<W;x++){const i0=Math.floor(x*per),i1=Math.floor((x+1)*per);let lo=1e9,hi=-1e9;for(let i=i0;i<i1;i++){const v=B[i];if(v<lo)lo=v;if(v>hi)hi=v}
+      ctx.moveTo(x+.5,mid-hi*sc);ctx.lineTo(x+.5,mid-lo*sc+.5)}ctx.stroke()}
+  const cx=wpos/WIN*W;ctx.fillStyle=col.panel;ctx.globalAlpha=.85;ctx.fillRect(cx,0,10,H);ctx.globalAlpha=1}
+
+/* ---------------- Ana döngü ---------------- */
+function tick(now){
+  const dt=Math.min(.25,(now-lastT)/1000);lastT=now;
+  if(source!=='dev'){const n=Math.round(dt*FS);
+    for(let i=0;i<n;i++){let b,r;if(source==='file'){b=file.b[fpos];r=file.r[fpos];fpos=(fpos+1)%file.b.length}else[b,r]=demoSample();push(b,r,dsp.step(b,r))}}
+  audioFlush();draw();ui();requestAnimationFrame(tick)}
+let uiT=0;
+function ui(){const t=performance.now();if(t-uiT<250)return;uiT=t;
+  const D=source==='dev'&&dev,st=D?dev:{mode:dsp.mode,anc:dsp.anc,gate:dsp.gate,agc:dsp.agc,rls:dsp.algo===1,gg:dsp.gg,bpm:dsp.bpm,conf:dsp.conf,ancDb:dsp.ancDb(),mu:dsp.mu,L:dsp.L};
+  const ok=st.bpm>0&&st.conf>.3;$('vBpm').textContent=ok?Math.round(st.bpm):'--';$('vConf').style.width=Math.round((st.conf||0)*100)+'%';
+  $('vAnc').textContent=st.anc?st.ancDb.toFixed(1)+' dB':'kapalı';$('vGate').textContent=st.gate?Math.round(st.gg*100)+' %':'kapalı';
+  $('vAlg').textContent=st.anc?(st.rls?'RLS (L=24)':'NLMS (L='+st.L+')'):'ANC kapalı';
+  $('vCpu').textContent=D?dev.cpu+' %':'–';
+  const lt=$('vLoss');lt.textContent=source==='dev'?String(stat.loss)+(stat.bad?' (+'+stat.bad+' bozuk)':''):'–';lt.className=stat.loss||stat.ovf?'warn':'';
+  document.querySelectorAll('#sMode button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.m===st.mode));
+  document.querySelectorAll('#sAlg button[data-a]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.a===+st.rls));
+  $('tAnc').setAttribute('aria-pressed',st.anc);$('tGate').setAttribute('aria-pressed',st.gate);$('tAgc').setAttribute('aria-pressed',st.agc);
+  $('vMu').textContent=st.mu.toFixed(3);$('vL').textContent=st.L;
+  for(const id of['bMuU','bMuD','bL'])$(id).disabled=!!st.rls;
+  if(rec)$('vRec').textContent=Math.round(rec.prog()*100)+' %';
+  // iki mikrofon bağımsızsa benzerlik düşük olur; ~1 ise biri veri göndermiyor (PDM hattı diğerini kopyalıyor).
+  // Örnek farkı üzerinden hesaplanır: masa titreşimi gibi yavaş ortak hareketler sonucu şişirmesin.
+  {let sb=0,sr=0,sbb=0,srr=0,sbr=0;const N=FS;for(let k=1;k<=N;k++){const i=(wpos-k+WIN)%WIN,j=(i-1+WIN)%WIN,x=buf[0][i]-buf[0][j],y=buf[1][i]-buf[1][j];sb+=x;sr+=y;sbb+=x*x;srr+=y*y;sbr+=x*y}
+   const vb=sbb-sb*sb/N,vr=srr-sr*sr/N,r=vb>0&&vr>0?(sbr-sb*sr/N)/Math.sqrt(vb*vr):0,ce=$('vCorr');
+   ce.textContent=Math.abs(r).toFixed(2);const same=Math.abs(r)>.95&&vb>1e-12;ce.className=same?'warn':'';
+   if(same&&source==='dev'){msg('Vücut ve ortam kanalları neredeyse aynı (benzerlik '+Math.abs(r).toFixed(2)+'). Mikrofonlardan biri veri göndermiyor; PDM veri hattı diğerinin sesini iki kanala kopyalıyor. Kablolamayı kontrol edin.',1);return}}
+  const now=performance.now(),ovfR=now-(stat.ovfT||-1e9)<3000,clipR=now-(stat.clipT||-1e9)<3000;
+  if(source==='dev'&&(ovfR||clipR))msg((ovfR?'Veri kaybı (I2S taşma) ':'')+(clipR?'Giriş kırpılması (son 3 s): kapsüle vurma/sürtünme veya çok sert bastırma':''),1);
+  else if(source==='dev'&&$('msg').className==='warn'&&/kırpılması|I2S/.test($('msg').textContent))msg('')}
+requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>
